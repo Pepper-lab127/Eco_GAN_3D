@@ -243,6 +243,8 @@ def build(a):
                          fill="none", stroke=INK, stroke_width=0.35 if i == len(stages) - 1 else 0.2,
                          stroke_dasharray="4 1 0.6 1" if i == len(stages) - 1 else "2.5 1")
                 svg.close_group()
+            if not a.stage_symbols:
+                continue
             svg.layer(L["nums"])
             for ln in sorted(lines, key=len, reverse=True)[:2]:
                 for frac in (0.3, 0.75):
@@ -341,69 +343,59 @@ def build(a):
     svg.layer(L["frame"])
     svg.rect(ox, oy, W, H, fill="none", stroke=INK, stroke_width=0.25)
 
-    # ---------------------------------------------------------------- legend (Fisk-like table, upper left)
-    lx, ly, lw = ox + 10, oy + 10, 122.0
-    rows = [("STAGE", None, None, None)]
-    rows += [(f"{n}", nm, lv, (col, hat)) for n, nm, lv, col, hat in below]
-    rows += [(f"{n}", nm, lv, (col, hat)) for n, nm, lv, col, hat in above]
-    rows += [(f"{n}", nm, lv, (col, hat)) for n, nm, lv, col, hat in fw]
-    lh = 6.0
-    hgt = (len(rows) + 3) * lh + 9 * 5.2 + 15
+    # ---------------------------------------------------------------- legend (plain, upper left)
+    plain = {"2": "SUMMER RIVER · WET MOST OF THE YEAR", "3": "SPRING HIGH · MOST SPRINGS",
+             "4": "BIG SPRING · ABOUT 1 YEAR IN 10", "5": "RARE · UP TO THE 1997 FLOOD",
+             "B": "SPRING-SUMMER POOL · MAY-JUL", "C": "AUTUMN POOL · WET AUG-OCT, DRY NOV-JUL",
+             "D": "FLOOD · UP TO 2009", "E": "RARE · UP TO THE 1997 FLOOD",
+             "G": "FLOODWAY RUNNING · APR-MAY, 7 YEARS IN 8", "H": "FLOODWAY RUNNING DEEP · BIG FLOOD YEARS"}
+    groups = [("BELOW THE DAM", below), ("ABOVE THE DAM", above), ("THE FLOODWAY", fw)]
+    lx, ly, lw = ox + 10, oy + 10, 92.0
+    lh = 5.0
+    n_rows = sum(1 for _, st_ in groups for r in st_ if r[3])
+    hgt = 12 + len(groups) * 6 + n_rows * lh + 10 + 4 * 5.0 + 1
     k = a.legend_scale  # the whole legend scaled about its top-left corner
     for lay in (L["legend"], L["text"]):
         svg.layer(lay)
         svg.open_group(transform=f"translate({lx:.2f},{ly:.2f}) scale({k}) translate({-lx:.2f},{-ly:.2f})")
     svg.layer(L["legend"])
-    svg.rect(lx, ly, lw, hgt, fill="#ffffff", stroke=INK, stroke_width=0.3)
+    svg.rect(lx, ly, lw, hgt, fill="#ffffff", stroke="none")
     svg.layer(L["text"])
-    svg.text(lx + 4, ly + 6, "STAGE", size=2.6, fill=INK, spacing=0.3, weight="bold")
-    svg.text(lx + 22, ly + 6, "WATER LEVEL (M) · LEGEND", size=2.6, fill=INK, spacing=0.3, weight="bold")
-    svg.line(lx, ly + 8.5, lx + lw, ly + 8.5, stroke=INK, stroke_width=0.2)
+    svg.text(lx + 4, ly + 7, "WATER LEVELS (FROM THE GAUGE RECORDS)", size=2.2, fill=INK, spacing=0.25)
     yy = ly + 14
-    groups = [("BELOW THE DAM (05OJ010, 1963–2007)", below), ("ABOVE THE DAM (05OJ021, 1996–2025)", above),
-              ("THE FLOODWAY (CHANNEL AND OUTLET)", fw)]
     for gname, st_ in groups:
-        svg.text(lx + 4, yy, gname, size=2.0, fill=INK, spacing=0.2, opacity=0.8)
-        yy += lh * 0.8
+        svg.layer(L["text"])
+        svg.text(lx + 4, yy, gname, size=1.8, fill=INK, spacing=0.25, opacity=0.7)
+        yy += 4.6
         for n, nm, lv, col, hat in st_:
+            if not col:
+                continue
             svg.layer(L["legend"])
-            if col:
-                svg.rect(lx + 4, yy - 3.4, 12, 4.4, fill=col, stroke=INK, stroke_width=0.12, opacity=0.8)
-                if hat:
-                    svg.rect(lx + 4, yy - 3.4, 12, 4.4, fill=f"url(#{hat})", stroke="none")
-            else:
-                svg.line(lx + 4, yy - 1.2, lx + 16, yy - 1.2, stroke=INK, stroke_width=0.35)
+            svg.rect(lx + 4, yy - 2.6, 6, 3.2, fill=col, stroke="none")
+            if hat:
+                svg.rect(lx + 4, yy - 2.6, 6, 3.2, fill=f"url(#{hat})", stroke="none")
             svg.layer(L["text"])
-            svg.circle(lx + 21, yy - 1.2, 2.2, fill="#ffffff", stroke=INK, stroke_width=0.2)
-            svg.text(lx + 21, yy - 0.4, n, size=2.0, fill=INK, anchor="middle", weight="bold")
-            svg.text(lx + 26, yy, f"{lv:.2f}", size=2.2, fill=INK)
-            svg.text(lx + 40, yy, nm, size=2.2, fill=INK)
+            svg.text(lx + 13, yy, plain.get(n, nm), size=1.8, fill=INK)
             yy += lh
-        yy += 2
-    svg.line(lx, yy - 2, lx + lw, yy - 2, stroke=INK, stroke_width=0.2)
-    svg.text(lx + 4, yy + 3, "YEAR RIBBONS · EACH YEAR'S HIGHEST WATER'S EDGE", size=2.2, fill=INK, spacing=0.2, weight="bold")
-    yy += 8
+        yy += 1.4
+    svg.layer(L["text"])
+    svg.text(lx + 4, yy + 3, "EACH LINE · ONE YEAR'S HIGHEST WATER", size=2.2, fill=INK, spacing=0.25)
+    yy += 9
     for i, (dec, col) in enumerate(DECADE.items()):
-        x = lx + 4 + (i % 4) * 29
-        y = yy + (i // 4) * 5.2
         dash = "none"
         if a.matte:
             col = MATTE_DECADE[dec]
         if a.grey:
             col, dash = GREY_DECADE[dec]
-            svg.rect(x, y - 2.6, 10, 3.2, fill="#000000", stroke="none", opacity=0.08)
-        else:
-            svg.rect(x, y - 2.6, 10, 3.2, fill=col, stroke="none", opacity=0.35)
-        svg.line(x, y - 1, x + 10, y - 1, stroke=col, stroke_width=0.45 if a.grey else 0.6, stroke_dasharray=dash)
-        svg.text(x + 12, y, f"{dec}s", size=2.2, fill=INK)
-    yy += 2 * 5.2 + 4
-    notes = ["Bands lie between successive stages; dashed lines mark each stage's edge.",
-             "Extents: water spreads from the river only through ground lower than the",
-             "level (1 m lidar); the dam and the floodway channel are held apart.",
-             "Below-dam levels from flow through the 2002–08 stage-flow fit (±0.4 m).",
-             "Floodway levels G-H illustrate spill and depth; its record is flow only."]
-    for i, t in enumerate(notes):
-        svg.text(lx + 4, yy + i * 4.0, t, size=2.0, fill=INK)
+        x = lx + 4 + (i % 4) * 21
+        y = yy + (i // 4) * 5.0
+        svg.layer(L["legend"])
+        svg.line(x, y - 1, x + 6, y - 1, stroke=col, stroke_width=0.6, stroke_dasharray=dash)
+        svg.layer(L["text"])
+        svg.text(x + 8, y, f"{dec}s", size=1.8, fill=INK)
+    yy += 2 * 5.0 + 3
+    svg.text(lx + 4, yy, "Levels and years are from the records; floodway extents are estimated.", size=1.5,
+             fill=INK, opacity=0.8)
     for lay in (L["legend"], L["text"]):
         svg.layer(lay)
         svg.close_group()
@@ -453,7 +445,8 @@ def main():
     ap.add_argument("--water-max", type=float, default=220.3)
     ap.add_argument("--grid", type=float, default=10.0)
     ap.add_argument("--grey", action="store_true", help="greyscale: stages as greys and patterns, decades as dashes")
-    ap.add_argument("--legend-scale", type=float, default=2.2)
+    ap.add_argument("--legend-scale", type=float, default=2.6)
+    ap.add_argument("--stage-symbols", action="store_true", help="numbers/letters in circles on the stage edges")
     ap.add_argument("--matte", action="store_true", help="muted Fisk-like colours on cream paper")
     ap.add_argument("--out", default="outputs/sheets/13_water_stages.svg")
     build(ap.parse_args())
