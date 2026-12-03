@@ -49,6 +49,13 @@ DECADE = {1960: "#c0392b", 1970: "#e67e22", 1980: "#d4ac0d", 1990: "#27ae60", 20
 GREY_STAGE = {"2": ("#e4e4e4", None), "3": ("#cbcbcb", "dots"), "4": ("#a8a8a8", "lnA"), "5": ("#7c7c7c", "cross"),
               "B": ("#dfdfdf", None), "C": ("#bebebe", "lnH"), "D": ("#9d9d9d", "lnB"), "E": ("#737373", "cross"),
               "G": ("#d3d3d3", "dots"), "H": ("#a2a2a2", "lnW")}
+# Matte version, after the Fisk (1944) plates: chalky earth and pastel tones on cream paper.
+MATTE_STAGE = {"2": ("#c9d4b4", None), "3": ("#a9b98a", None), "4": ("#d8ae9c", "mtA"), "5": ("#b8705f", "mtX"),
+               "B": ("#bccbd2", None), "C": ("#8fa9b8", "mtB"), "D": ("#dcc38c", None), "E": ("#c58f62", "mtA"),
+               "G": ("#e3cfa8", "mtD"), "H": ("#bf9a72", "mtW")}
+MATTE_DECADE = {1960: "#a3574a", 1970: "#c08452", 1980: "#b59c4f", 1990: "#7f9466", 2000: "#6d8ea3", 2010: "#8a7499",
+                2020: "#a86a7e"}
+MATTE_INK = "#5a4a3f"
 GREY_DECADE = {1960: ("#111111", "none"), 1970: ("#3a3a3a", "3 0.8"), 1980: ("#555555", "0.9 0.7"),
                1990: ("#222222", "4 0.8 0.8 0.8"), 2000: ("#6a6a6a", "none"), 2010: ("#444444", "2 1.4"),
                2020: ("#000000", "6 1")}
@@ -91,6 +98,14 @@ def build(a):
         svg.defs.append(f'<pattern id="{pid}" patternUnits="userSpaceOnUse" width="{gap}" height="{gap}" '
                         f'patternTransform="rotate({rot})"><line x1="0" y1="0" x2="0" y2="{gap}" stroke="{gi}" '
                         f'stroke-width="{sw}"/></pattern>')
+    for pid, ang, gap, sw in (("mtA", 45, 1.5, 0.22), ("mtB", -45, 1.5, 0.22), ("mtW", 45, 2.6, 0.22)):
+        svg.defs.append(f'<pattern id="{pid}" patternUnits="userSpaceOnUse" width="{gap}" height="{gap}" '
+                        f'patternTransform="rotate({90 - ang})"><line x1="0" y1="0" x2="0" y2="{gap}" stroke="{MATTE_INK}" '
+                        f'stroke-width="{sw}"/></pattern>')
+    svg.defs.append(f'<pattern id="mtX" patternUnits="userSpaceOnUse" width="1.5" height="1.5" '
+                    f'patternTransform="rotate(45)"><path d="M0,0V1.5M0,0H1.5" stroke="{MATTE_INK}" stroke-width="0.2"/></pattern>')
+    svg.defs.append(f'<pattern id="mtD" patternUnits="userSpaceOnUse" width="1.6" height="1.4">'
+                    f'<circle cx="0.4" cy="0.35" r="0.16" fill="{MATTE_INK}"/><circle cx="1.2" cy="1.05" r="0.16" fill="{MATTE_INK}"/></pattern>')
     svg.defs.append(f'<pattern id="cross" patternUnits="userSpaceOnUse" width="1.4" height="1.4" '
                     f'patternTransform="rotate(45)"><path d="M0,0V1.4M0,0H1.4" stroke="{gi}" stroke-width="0.2"/></pattern>')
     svg.defs.append(f'<pattern id="dots" patternUnits="userSpaceOnUse" width="1.5" height="1.3">'
@@ -121,7 +136,7 @@ def build(a):
             oy + (top - np.asarray(fwd.transform(lon, lat)[1]) - r0) * mm), g)
 
     img, _ = ortho(dtm, dsm, (r0, r1, c0, c1), a.px, a.water_max, rng)
-    if a.grey:
+    if a.grey or a.matte:
         img = np.asarray(Image.fromarray(img).convert("L").convert("RGB"))
     svg.layer(L["ortho"])
     buf = io.BytesIO()
@@ -183,8 +198,9 @@ def build(a):
     fw = [("F", "FLOODWAY BED", float(np.nanpercentile(gs[channel], 20)) + 0.1, None, None),
           ("G", "FLOODWAY SPILLING OVER ITS OUTLET CREST", 223.3, "#f0b766", None),
           ("H", "FLOODWAY RUNNING DEEP (EST.)", 225.0, "#d6893f", "hatchC")]
-    if a.grey:
-        below, above, fw = ([(n, nm, lv, *GREY_STAGE.get(n, (None, None))) for n, nm, lv, _, _ in st] for st in (below, above, fw))
+    if a.grey or a.matte:
+        pal = GREY_STAGE if a.grey else MATTE_STAGE
+        below, above, fw = ([(n, nm, lv, *pal.get(n, (None, None))) for n, nm, lv, _, _ in st] for st in (below, above, fw))
     for row in below + above + fw:
         print(f"{row[0]} {row[1]:42s} {row[2]:.2f}")
 
@@ -236,9 +252,9 @@ def build(a):
                         svg.text(x, y + 0.9, num, size=2.4, fill=INK, anchor="middle", weight="bold")
         return out
 
-    bands(thr_dn, below, 0.55)
-    bands(thr_up, above, 0.55)
-    bands(thr_fw, fw, 0.55)
+    bands(thr_dn, below, 0.75 if a.matte else 0.55)
+    bands(thr_up, above, 0.75 if a.matte else 0.55)
+    bands(thr_fw, fw, 0.75 if a.matte else 0.55)
 
     # Year lines: each year's highest water's edge, by decade.
     svg.layer(L["years"])
@@ -257,6 +273,8 @@ def build(a):
             dash = "none"
             if a.grey:
                 col, dash = GREY_DECADE[(y // 10) * 10]
+            elif a.matte:
+                col = MATTE_DECADE[(y // 10) * 10]
             jit = (rng.random() - 0.5) * 0.04
             # A ribbon: the band each year's high water covered in its last a.ribbon metres of rise.
             wet = th <= lv + jit
@@ -269,10 +287,11 @@ def build(a):
                     ring = pts[offs[i]:offs[i + 1]]
                     dd += points_to_path(ox + (ring[:, 0] + 0.5) * mm, oy + (ring[:, 1] + 0.5) * mm) + "Z"
             svg.path(dd, fill="#000000" if a.grey else col, stroke="none", fill_rule="evenodd",
-                     opacity=0.022 if a.grey else 0.22)
+                     opacity=0.022 if a.grey else (0.13 if a.matte else 0.22))
             dd = "".join(points_to_path(ox + (ln[:, 0] + 0.5) * mm, oy + (ln[:, 1] + 0.5) * mm)
                          for ln in lgen.lines(lv + jit) if len(ln) > 40)
-            svg.path(dd, fill="none", stroke=col, stroke_width=0.16 if a.grey else 0.35, opacity=0.65 if a.grey else 0.9,
+            svg.path(dd, fill="none", stroke=col, stroke_width=0.16 if a.grey else (0.25 if a.matte else 0.35),
+                     opacity=0.65 if a.grey else (0.75 if a.matte else 0.9),
                      stroke_dasharray=dash)
     svg.close_group()
 
@@ -363,6 +382,8 @@ def build(a):
         x = lx + 4 + (i % 4) * 36
         y = yy + (i // 4) * 5.2
         dash = "none"
+        if a.matte:
+            col = MATTE_DECADE[dec]
         if a.grey:
             col, dash = GREY_DECADE[dec]
             svg.rect(x, y - 2.6, 10, 3.2, fill="#000000", stroke="none", opacity=0.08)
@@ -424,6 +445,7 @@ def main():
     ap.add_argument("--water-max", type=float, default=220.3)
     ap.add_argument("--grid", type=float, default=10.0)
     ap.add_argument("--grey", action="store_true", help="greyscale: stages as greys and patterns, decades as dashes")
+    ap.add_argument("--matte", action="store_true", help="muted Fisk-like colours on cream paper")
     ap.add_argument("--out", default="outputs/sheets/13_water_stages.svg")
     build(ap.parse_args())
 
