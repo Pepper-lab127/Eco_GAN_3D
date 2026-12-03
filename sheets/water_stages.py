@@ -45,6 +45,13 @@ from sheets.model_print import ROAD_W, ortho
 INK = "#111111"
 DECADE = {1960: "#c0392b", 1970: "#e67e22", 1980: "#d4ac0d", 1990: "#27ae60", 2000: "#2e86c1", 2010: "#8e44ad",
           2020: "#c2185b"}
+# Greyscale version: each stage a grey and a pattern, each decade a grey and a dash.
+GREY_STAGE = {"2": ("#e4e4e4", None), "3": ("#cbcbcb", "dots"), "4": ("#a8a8a8", "lnA"), "5": ("#7c7c7c", "cross"),
+              "B": ("#dfdfdf", None), "C": ("#bebebe", "lnH"), "D": ("#9d9d9d", "lnB"), "E": ("#737373", "cross"),
+              "G": ("#d3d3d3", "dots"), "H": ("#a2a2a2", "lnW")}
+GREY_DECADE = {1960: ("#111111", "none"), 1970: ("#3a3a3a", "3 0.8"), 1980: ("#555555", "0.9 0.7"),
+               1990: ("#222222", "4 0.8 0.8 0.8"), 2000: ("#6a6a6a", "none"), 2010: ("#444444", "2 1.4"),
+               2020: ("#000000", "6 1")}
 
 
 def thresholds(floodable, water, levels):
@@ -78,6 +85,16 @@ def build(a):
         svg.defs.append(f'<pattern id="{pid}" patternUnits="userSpaceOnUse" width="{gap}" height="{gap}" '
                         f'patternTransform="rotate({ang})"><line x1="0" y1="0" x2="0" y2="{gap}" stroke="{col}" '
                         f'stroke-width="0.25"/></pattern>')
+    gi = "#2a2a2a"
+    for pid, ang, gap, sw in (("lnA", 45, 1.4, 0.2), ("lnB", -45, 1.4, 0.2), ("lnH", 0, 1.2, 0.15), ("lnW", 45, 2.4, 0.2)):
+        rot = 90 - ang
+        svg.defs.append(f'<pattern id="{pid}" patternUnits="userSpaceOnUse" width="{gap}" height="{gap}" '
+                        f'patternTransform="rotate({rot})"><line x1="0" y1="0" x2="0" y2="{gap}" stroke="{gi}" '
+                        f'stroke-width="{sw}"/></pattern>')
+    svg.defs.append(f'<pattern id="cross" patternUnits="userSpaceOnUse" width="1.4" height="1.4" '
+                    f'patternTransform="rotate(45)"><path d="M0,0V1.4M0,0H1.4" stroke="{gi}" stroke-width="0.2"/></pattern>')
+    svg.defs.append(f'<pattern id="dots" patternUnits="userSpaceOnUse" width="1.5" height="1.3">'
+                    f'<circle cx="0.4" cy="0.35" r="0.17" fill="{gi}"/><circle cx="1.15" cy="1.0" r="0.17" fill="{gi}"/></pattern>')
     # Grid.
     svg.layer(L["grid"])
     dmi, dma = [], []
@@ -104,12 +121,14 @@ def build(a):
             oy + (top - np.asarray(fwd.transform(lon, lat)[1]) - r0) * mm), g)
 
     img, _ = ortho(dtm, dsm, (r0, r1, c0, c1), a.px, a.water_max, rng)
+    if a.grey:
+        img = np.asarray(Image.fromarray(img).convert("L").convert("RGB"))
     svg.layer(L["ortho"])
     buf = io.BytesIO()
     Image.fromarray(img).save(buf, format="JPEG", quality=a.jpeg_q)
     svg.image(ox, oy, W, H, "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), opacity=0.9)
     svg.layer(L["veil"])
-    svg.rect(ox, oy, W, H, fill="#fbf8f1", stroke="none", opacity=a.veil)
+    svg.rect(ox, oy, W, H, fill="#f7f7f7" if a.grey else "#fbf8f1", stroke="none", opacity=a.veil)
 
     # ---------------------------------------------------------------- stages
     g = np.nan_to_num(dtm[r0:r1, c0:c1], nan=np.nanmax(dtm[r0:r1, c0:c1]))
@@ -164,6 +183,8 @@ def build(a):
     fw = [("F", "FLOODWAY BED", float(np.nanpercentile(gs[channel], 20)) + 0.1, None, None),
           ("G", "FLOODWAY SPILLING OVER ITS OUTLET CREST", 223.3, "#f0b766", None),
           ("H", "FLOODWAY RUNNING DEEP (EST.)", 225.0, "#d6893f", "hatchC")]
+    if a.grey:
+        below, above, fw = ([(n, nm, lv, *GREY_STAGE.get(n, (None, None))) for n, nm, lv, _, _ in st] for st in (below, above, fw))
     for row in below + above + fw:
         print(f"{row[0]} {row[1]:42s} {row[2]:.2f}")
 
@@ -233,6 +254,9 @@ def build(a):
         fgen = contourpy.contour_generator(z=ndimage.gaussian_filter(th, 0.6), fill_type=contourpy.FillType.OuterOffset)
         for y, lv in sorted(yrs.items()):
             col = DECADE[(y // 10) * 10]
+            dash = "none"
+            if a.grey:
+                col, dash = GREY_DECADE[(y // 10) * 10]
             jit = (rng.random() - 0.5) * 0.04
             # A ribbon: the band each year's high water covered in its last a.ribbon metres of rise.
             wet = th <= lv + jit
@@ -244,10 +268,12 @@ def build(a):
                 for i in range(len(offs) - 1):
                     ring = pts[offs[i]:offs[i + 1]]
                     dd += points_to_path(ox + (ring[:, 0] + 0.5) * mm, oy + (ring[:, 1] + 0.5) * mm) + "Z"
-            svg.path(dd, fill=col, stroke="none", fill_rule="evenodd", opacity=0.22)
+            svg.path(dd, fill="#000000" if a.grey else col, stroke="none", fill_rule="evenodd",
+                     opacity=0.022 if a.grey else 0.22)
             dd = "".join(points_to_path(ox + (ln[:, 0] + 0.5) * mm, oy + (ln[:, 1] + 0.5) * mm)
                          for ln in lgen.lines(lv + jit) if len(ln) > 40)
-            svg.path(dd, fill="none", stroke=col, stroke_width=0.35, opacity=0.9)
+            svg.path(dd, fill="none", stroke=col, stroke_width=0.16 if a.grey else 0.35, opacity=0.65 if a.grey else 0.9,
+                     stroke_dasharray=dash)
     svg.close_group()
 
     # Context elevation lines (light), roads, buildings, structures - as on sheet 11.
@@ -336,8 +362,13 @@ def build(a):
     for i, (dec, col) in enumerate(DECADE.items()):
         x = lx + 4 + (i % 4) * 36
         y = yy + (i // 4) * 5.2
-        svg.rect(x, y - 2.6, 10, 3.2, fill=col, stroke="none", opacity=0.35)
-        svg.line(x, y - 1, x + 10, y - 1, stroke=col, stroke_width=0.6)
+        dash = "none"
+        if a.grey:
+            col, dash = GREY_DECADE[dec]
+            svg.rect(x, y - 2.6, 10, 3.2, fill="#000000", stroke="none", opacity=0.08)
+        else:
+            svg.rect(x, y - 2.6, 10, 3.2, fill=col, stroke="none", opacity=0.35)
+        svg.line(x, y - 1, x + 10, y - 1, stroke=col, stroke_width=0.45 if a.grey else 0.6, stroke_dasharray=dash)
         svg.text(x + 12, y, f"{dec}s", size=2.2, fill=INK)
     yy += 2 * 5.2 + 4
     notes = ["Bands lie between successive stages; dashed lines mark each stage's edge.",
@@ -392,6 +423,7 @@ def main():
     ap.add_argument("--ribbon-m", type=float, default=9.0, help="m: width of each year's ribbon inside its edge")
     ap.add_argument("--water-max", type=float, default=220.3)
     ap.add_argument("--grid", type=float, default=10.0)
+    ap.add_argument("--grey", action="store_true", help="greyscale: stages as greys and patterns, decades as dashes")
     ap.add_argument("--out", default="outputs/sheets/13_water_stages.svg")
     build(ap.parse_args())
 
