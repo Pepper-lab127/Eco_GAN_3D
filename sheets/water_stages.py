@@ -236,12 +236,13 @@ def build(a):
             lines = [ln for ln in lgen.lines(lv + 1e-3) if len(ln) > 60]
             if not lines:
                 continue
-            svg.layer(L["edges"])
-            svg.open_group(clip_path=clip)
-            svg.path("".join(points_to_path(ox + (ln[:, 0] + 0.5) * mm, oy + (ln[:, 1] + 0.5) * mm) for ln in lines),
-                     fill="none", stroke=INK, stroke_width=0.35 if i in (0, len(stages) - 1) else 0.2,
-                     stroke_dasharray="none" if i == 0 else ("4 1 0.6 1" if i == len(stages) - 1 else "2.5 1"))
-            svg.close_group()
+            if i > 0:  # the river's own edge (lowest stage) gets no line: the bands show it
+                svg.layer(L["edges"])
+                svg.open_group(clip_path=clip)
+                svg.path("".join(points_to_path(ox + (ln[:, 0] + 0.5) * mm, oy + (ln[:, 1] + 0.5) * mm) for ln in lines),
+                         fill="none", stroke=INK, stroke_width=0.35 if i == len(stages) - 1 else 0.2,
+                         stroke_dasharray="4 1 0.6 1" if i == len(stages) - 1 else "2.5 1")
+                svg.close_group()
             svg.layer(L["nums"])
             for ln in sorted(lines, key=len, reverse=True)[:2]:
                 for frac in (0.3, 0.75):
