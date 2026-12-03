@@ -342,13 +342,17 @@ def build(a):
     svg.rect(ox, oy, W, H, fill="none", stroke=INK, stroke_width=0.25)
 
     # ---------------------------------------------------------------- legend (Fisk-like table, upper left)
-    lx, ly, lw = ox + 10, oy + 10, 150.0
+    lx, ly, lw = ox + 10, oy + 10, 122.0
     rows = [("STAGE", None, None, None)]
     rows += [(f"{n}", nm, lv, (col, hat)) for n, nm, lv, col, hat in below]
     rows += [(f"{n}", nm, lv, (col, hat)) for n, nm, lv, col, hat in above]
     rows += [(f"{n}", nm, lv, (col, hat)) for n, nm, lv, col, hat in fw]
     lh = 6.0
-    hgt = (len(rows) + 3) * lh + 9 * 5.2 + 36
+    hgt = (len(rows) + 3) * lh + 9 * 5.2 + 15
+    k = a.legend_scale  # the whole legend scaled about its top-left corner
+    for lay in (L["legend"], L["text"]):
+        svg.layer(lay)
+        svg.open_group(transform=f"translate({lx:.2f},{ly:.2f}) scale({k}) translate({-lx:.2f},{-ly:.2f})")
     svg.layer(L["legend"])
     svg.rect(lx, ly, lw, hgt, fill="#ffffff", stroke=INK, stroke_width=0.3)
     svg.layer(L["text"])
@@ -380,7 +384,7 @@ def build(a):
     svg.text(lx + 4, yy + 3, "YEAR RIBBONS · EACH YEAR'S HIGHEST WATER'S EDGE", size=2.2, fill=INK, spacing=0.2, weight="bold")
     yy += 8
     for i, (dec, col) in enumerate(DECADE.items()):
-        x = lx + 4 + (i % 4) * 36
+        x = lx + 4 + (i % 4) * 29
         y = yy + (i // 4) * 5.2
         dash = "none"
         if a.matte:
@@ -398,8 +402,11 @@ def build(a):
              "level (1 m lidar); the dam and the floodway channel are held apart.",
              "Below-dam levels from flow through the 2002–08 stage-flow fit (±0.4 m).",
              "Floodway levels G-H illustrate spill and depth; its record is flow only."]
-    for k, t in enumerate(notes):
-        svg.text(lx + 4, yy + k * 4.0, t, size=2.0, fill=INK)
+    for i, t in enumerate(notes):
+        svg.text(lx + 4, yy + i * 4.0, t, size=2.0, fill=INK)
+    for lay in (L["legend"], L["text"]):
+        svg.layer(lay)
+        svg.close_group()
 
     # North arrow and scale bar, bottom right (as sheet 11).
     base_y = oy + H + (Hp - oy - H) / 2
@@ -446,6 +453,7 @@ def main():
     ap.add_argument("--water-max", type=float, default=220.3)
     ap.add_argument("--grid", type=float, default=10.0)
     ap.add_argument("--grey", action="store_true", help="greyscale: stages as greys and patterns, decades as dashes")
+    ap.add_argument("--legend-scale", type=float, default=2.2)
     ap.add_argument("--matte", action="store_true", help="muted Fisk-like colours on cream paper")
     ap.add_argument("--out", default="outputs/sheets/13_water_stages.svg")
     build(ap.parse_args())
