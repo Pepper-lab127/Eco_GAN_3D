@@ -109,17 +109,21 @@ def build(a):
     for _, _, win, _ in MODELS:
         x, y, w, h = rect_of(win)
         d += f"M{x:.2f},{y:.2f}v{h:.2f}h{w:.2f}v{-h:.2f}Z"
-    svg.path(d, fill="#ffffff", stroke="none", fill_rule="evenodd", opacity=a.fade)
+    if a.models:
+        svg.path(d, fill="#ffffff", stroke="none", fill_rule="evenodd", opacity=a.fade)
 
     # 2. Context elevation lines at the model levels; water edge.
     zs = ndimage.gaussian_filter(np.nan_to_num(dtm[r0:r1, c0:c1], nan=np.nanmedian(dtm[r0:r1, c0:c1])), 2.0)
     gen = contourpy.contour_generator(z=zs)
     svg.layer(L["ctx"])
     svg.open_group(clip_path=clip)
-    for lv in np.arange(a.model_base, np.nanmax(zs), a.layer_m):
+    for j, lv in enumerate(np.arange(a.model_base, np.nanmax(zs), a.layer_m)):
         dd = [points_to_path(ox + (ln[:, 0] + 0.5) * mm, oy + (ln[:, 1] + 0.5) * mm) for ln in gen.lines(lv)
               if len(ln) > 12]
-        svg.path("".join(dd), fill="none", stroke="#555555", stroke_width=0.06, opacity=0.8)
+        if a.models:
+            svg.path("".join(dd), fill="none", stroke="#555555", stroke_width=0.06, opacity=0.8)
+        else:  # close-up without models: every line in the models' own black, heavier every other layer
+            svg.path("".join(dd), fill="none", stroke=INK, stroke_width=0.18 if j % 2 == 0 else 0.1)
     svg.close_group()
     svg.layer(L["water"])
     svg.open_group(clip_path=clip)
@@ -170,7 +174,7 @@ def build(a):
 
     # 5. Model elevation lines inside each rectangle (the models' own DXFs).
     svg.layer(L["model"])
-    for key, title, win, mdir in MODELS:
+    for key, title, win, mdir in (MODELS if a.models else []):
         x, y, w, h = rect_of(win)
         dxf = ezdxf.readfile(os.path.join(mdir, "lockport_contour_layers.dxf"))
         dd5, dd = [], []
@@ -221,7 +225,7 @@ def build(a):
     svg.close_group()
 
     # 7. Model rectangles and labels.
-    for key, title, win, _ in MODELS:
+    for key, title, win, _ in (MODELS if a.models else []):
         x, y, w, h = rect_of(win)
         svg.layer(L["rects"])
         svg.rect(x, y, w, h, fill="none", stroke=INK, stroke_width=1.0)
@@ -287,6 +291,7 @@ def main():
     ap.add_argument("--layer-m", type=float, default=1.5)
     ap.add_argument("--rect-titles", type=int, default=1, help="0: no titles above the model rectangles")
     ap.add_argument("--sheet-title", type=int, default=1, help="0: no title at bottom left")
+    ap.add_argument("--models", type=int, default=1, help="0: no model rectangles, fade or model DXF lines (close-ups)")
     ap.add_argument("--out", default="outputs/sheets/11_site_print.svg")
     build(ap.parse_args())
 
