@@ -113,7 +113,9 @@ def build(a):
         svg.path(d, fill="#ffffff", stroke="none", fill_rule="evenodd", opacity=a.fade)
 
     # 2. Context elevation lines at the model levels; water edge.
-    zs = ndimage.gaussian_filter(np.nan_to_num(dtm[r0:r1, c0:c1], nan=np.nanmedian(dtm[r0:r1, c0:c1])), 2.0)
+    pd = 12  # smooth on a padded window so tiles' lines meet at their seams
+    zs = ndimage.gaussian_filter(np.nan_to_num(dtm[r0 - pd:r1 + pd, c0 - pd:c1 + pd],
+                                               nan=np.nanmedian(dtm[r0:r1, c0:c1])), 2.0)[pd:-pd, pd:-pd]
     gen = contourpy.contour_generator(z=zs)
     svg.layer(L["ctx"])
     svg.open_group(clip_path=clip)
@@ -241,17 +243,37 @@ def build(a):
     svg.layer(L["frame"])
     svg.rect(ox, oy, W, H, fill="none", stroke=INK, stroke_width=0.2)
 
-    # 8. North arrow and scale bar, bottom right below the map; title bottom left.
+    # Crop marks at the map corners (for trimming and tiling sheets edge to edge).
+    if a.crop_marks:
+        svg.layer(L["frame"])
+        for cx_, cy_ in ((ox, oy), (ox + W, oy), (ox, oy + H), (ox + W, oy + H)):
+            sx_ = -1 if cx_ == ox else 1
+            sy_ = -1 if cy_ == oy else 1
+            svg.line(cx_ + sx_ * 1.0, cy_, cx_ + sx_ * 6.0, cy_, stroke=INK, stroke_width=0.15)
+            svg.line(cx_, cy_ + sy_ * 1.0, cx_, cy_ + sy_ * 6.0, stroke=INK, stroke_width=0.15)
+
+    # 8. North arrow and scale bar, bottom right below the map (or inside it); title bottom left.
+    if a.furniture == "none":
+        os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+        svg.save(a.out)
+        print(f"wrote {a.out}")
+        return
     base_y = oy + H + (Hp - oy - H) / 2
     xr = ox + W
+    if a.furniture == "inside":
+        xr = ox + W - 12
+        base_y = oy + H - 14
+        svg.layer(L["frame"])  # under the arrow and the bar
+        svg.rect(xr - a.bar_m * mm - 46, base_y - 27, a.bar_m * mm + 56, 42, fill="#ffffff", stroke="none")
     svg.layer(L["scale"])
-    x0s = xr - 100 * mm
+    seg = a.bar_m / 10
+    x0s = xr - a.bar_m * mm
     for i in range(10):
-        svg.rect(x0s + i * 10 * mm, base_y, 10 * mm, 2.4, fill=INK if i % 2 == 0 else "#ffffff", stroke=INK,
+        svg.rect(x0s + i * seg * mm, base_y, seg * mm, 2.4, fill=INK if i % 2 == 0 else "#ffffff", stroke=INK,
                  stroke_width=0.15)
     svg.layer(L["text"])
     for i in range(0, 11, 2):
-        svg.text(x0s + i * 10 * mm, base_y + 7, f"{i * 10}", size=2.6, fill=INK, anchor="middle")
+        svg.text(x0s + i * seg * mm, base_y + 7, f"{i * seg:g}", size=2.6, fill=INK, anchor="middle")
     svg.text(xr + 3, base_y + 7, "M", size=2.6, fill=INK)
     svg.text(x0s, base_y - 3.5, f"1:{a.scale}", size=3.0, fill=INK, spacing=0.4)
     cx, cy, rr = x0s - 30, base_y + 1, 10.0
@@ -291,6 +313,10 @@ def main():
     ap.add_argument("--layer-m", type=float, default=1.5)
     ap.add_argument("--rect-titles", type=int, default=1, help="0: no titles above the model rectangles")
     ap.add_argument("--sheet-title", type=int, default=1, help="0: no title at bottom left")
+    ap.add_argument("--furniture", choices=["below", "inside", "none"], default="below",
+                    help="north arrow and scale bar below the map, inside its bottom-right corner, or left off")
+    ap.add_argument("--crop-marks", type=int, default=0)
+    ap.add_argument("--bar-m", type=float, default=100.0, help="scale bar length in metres (10 segments)")
     ap.add_argument("--models", type=int, default=1, help="0: no model rectangles, fade or model DXF lines (close-ups)")
     ap.add_argument("--out", default="outputs/sheets/11_site_print.svg")
     build(ap.parse_args())
